@@ -1,0 +1,11 @@
+// packages/apps/Camera2 with hdr-scene-mode.patch: it asks every camera that
+// has the HDR scene mode for it, not only those of the level LEGACY. The
+// libraries of its jni directory are in the package.
+android_app_import {
+    name: "Camera2_msm8960",
+    owner: "pantech",
+    apk: "Camera2.apk",
+    default_dev_cert: true,
+    product_specific: true,
+    overrides: ["Camera2"],
+}

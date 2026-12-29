@@ -1,0 +1,128 @@
+diff --git a/src/com/android/camera/one/config/OneCameraFeatureConfigCreator.java b/src/com/android/camera/one/config/OneCameraFeatureConfigCreator.java
+index dc7f900..52277eb 100644
+--- a/src/com/android/camera/one/config/OneCameraFeatureConfigCreator.java
++++ b/src/com/android/camera/one/config/OneCameraFeatureConfigCreator.java
+@@ -85,6 +85,11 @@ public class OneCameraFeatureConfigCreator {
+                     return CaptureSupportLevel.LEGACY_JPEG;
+                 }
+ 
++                // The HDR scene mode only merges what the camera encodes itself.
++                if (supportsHdrScene(characteristics)) {
++                    return CaptureSupportLevel.LIMITED_JPEG;
++                }
++
+                 // No matter if L or L MR1, the N5 does not currently support
+                 // ZSL due to HAL bugs. The latest one causes random preview
+                 // freezes even on MR1, see b/19565931.
+@@ -152,6 +157,19 @@ public class OneCameraFeatureConfigCreator {
+         return false;
+     }
+ 
++    private static boolean supportsHdrScene(CameraCharacteristics characteristics) {
++        int[] sceneModes = characteristics.get(
++                CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES);
++        if (sceneModes != null) {
++            for (int sceneMode : sceneModes) {
++                if (sceneMode == CameraCharacteristics.CONTROL_SCENE_MODE_HDR) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
+     /**
+      * @return If an override exits, this returns the capture support hardware
+      *         level that should be used on this device.
+diff --git a/src/com/android/camera/one/v2/common/BasicCameraFactory.java b/src/com/android/camera/one/v2/common/BasicCameraFactory.java
+index c42f447..81f99a8 100644
+--- a/src/com/android/camera/one/v2/common/BasicCameraFactory.java
++++ b/src/com/android/camera/one/v2/common/BasicCameraFactory.java
+@@ -104,12 +104,12 @@ public class BasicCameraFactory {
+         requestTemplate.setParam(CaptureRequest.CONTROL_MODE,
+               new ControlModeSelector(hdrSceneSetting,
+                     faceDetectMode,
+-                    cameraCharacteristics.getSupportedHardwareLevel()));
++                    cameraCharacteristics.isHdrSceneSupported()));
+         requestTemplate.setParam(
+               CaptureRequest.CONTROL_SCENE_MODE, new ControlSceneModeSelector(
+                     hdrSceneSetting,
+                     faceDetectMode,
+-                    cameraCharacteristics.getSupportedHardwareLevel()));
++                    cameraCharacteristics.isHdrSceneSupported()));
+         requestTemplate.setParam(CaptureRequest.STATISTICS_FACE_DETECT_MODE,
+               new StatisticsFaceDetectMode(faceDetectMode));
+ 
+diff --git a/src/com/android/camera/one/v2/common/ControlModeSelector.java b/src/com/android/camera/one/v2/common/ControlModeSelector.java
+index 5e3f40f..6246f79 100644
+--- a/src/com/android/camera/one/v2/common/ControlModeSelector.java
++++ b/src/com/android/camera/one/v2/common/ControlModeSelector.java
+@@ -19,7 +19,6 @@ package com.android.camera.one.v2.common;
+ import android.hardware.camera2.CaptureRequest;
+ 
+ import com.android.camera.one.OneCameraCharacteristics.FaceDetectMode;
+-import com.android.camera.one.OneCameraCharacteristics.SupportedHardwareLevel;
+ import com.google.common.base.Supplier;
+ 
+ /**
+@@ -28,20 +27,20 @@ import com.google.common.base.Supplier;
+ public class ControlModeSelector implements Supplier<Integer> {
+     private final Supplier<Boolean> mHdrSetting;
+     private final Supplier<FaceDetectMode> mFaceDetectMode;
+-    private final SupportedHardwareLevel mSupportedHardwareLevel;
++    private final boolean mHdrSceneSupported;
+ 
+     public ControlModeSelector(
+           Supplier<Boolean> hdrSetting,
+           Supplier<FaceDetectMode> faceDetectMode,
+-          SupportedHardwareLevel supportedHardwareLevel) {
++          boolean hdrSceneSupported) {
+         mHdrSetting = hdrSetting;
+         mFaceDetectMode = faceDetectMode;
+-        mSupportedHardwareLevel = supportedHardwareLevel;
++        mHdrSceneSupported = hdrSceneSupported;
+     }
+ 
+     @Override
+     public Integer get() {
+-        if (mSupportedHardwareLevel == SupportedHardwareLevel.LEGACY) {
++        if (mHdrSceneSupported) {
+             if (mHdrSetting.get()) {
+                 return CaptureRequest.CONTROL_MODE_USE_SCENE_MODE;
+             }
+diff --git a/src/com/android/camera/one/v2/common/ControlSceneModeSelector.java b/src/com/android/camera/one/v2/common/ControlSceneModeSelector.java
+index 3b3b1e6..27c0fec 100644
+--- a/src/com/android/camera/one/v2/common/ControlSceneModeSelector.java
++++ b/src/com/android/camera/one/v2/common/ControlSceneModeSelector.java
+@@ -21,7 +21,6 @@ import android.hardware.camera2.CaptureRequest;
+ import android.os.Build.VERSION_CODES;
+ 
+ import com.android.camera.one.OneCameraCharacteristics.FaceDetectMode;
+-import com.android.camera.one.OneCameraCharacteristics.SupportedHardwareLevel;
+ import com.google.common.base.Supplier;
+ 
+ /**
+@@ -35,19 +34,19 @@ public class ControlSceneModeSelector implements Supplier<Integer> {
+ 
+     private final Supplier<Boolean> mHdrSetting;
+     private final Supplier<FaceDetectMode> mFaceDetectMode;
+-    private final SupportedHardwareLevel mSupportedHardwareLevel;
++    private final boolean mHdrSceneSupported;
+ 
+     public ControlSceneModeSelector(Supplier<Boolean> hdrSetting,
+           Supplier<FaceDetectMode> faceDetectMode,
+-          SupportedHardwareLevel supportedHardwareLevel) {
++          boolean hdrSceneSupported) {
+         mHdrSetting = hdrSetting;
+         mFaceDetectMode = faceDetectMode;
+-        mSupportedHardwareLevel = supportedHardwareLevel;
++        mHdrSceneSupported = hdrSceneSupported;
+     }
+ 
+     @Override
+     public Integer get() {
+-        if (mSupportedHardwareLevel == SupportedHardwareLevel.LEGACY) {
++        if (mHdrSceneSupported) {
+             if (mHdrSetting.get()) {
+                 return CONTROL_SCENE_MODE_HDR;
+             }
