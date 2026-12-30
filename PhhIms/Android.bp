@@ -1,0 +1,11 @@
+// phh IMS (branch main): the VoLTE of the Korean carriers.
+android_app_import {
+    name: "PhhIms",
+    owner: "pantech",
+    apk: "PhhIms.apk",
+    certificate: "platform",
+    privileged: true,
+    dex_preopt: {
+        enabled: false,
+    },
+}
